@@ -1,43 +1,17 @@
-# Deploy Cloud Function push notification ke Firebase secara automatik.
-# Perlu secret repo: FIREBASE_SERVICE_ACCOUNT (kandungan fail JSON service account).
-name: Deploy Push Function
-
-on:
-  workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'functions/**'
-      - 'firebase.json'
-      - '.github/workflows/deploy-functions.yml'
-
-jobs:
-  deploy:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-
-      - name: Pasang pakej function
-        working-directory: functions
-        run: npm install --no-audit --no-fund
-
-      - name: Semak secret
-        env:
-          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: |
-          if [ -z "$SA" ]; then
-            echo "::error::Secret FIREBASE_SERVICE_ACCOUNT belum ditambah. Lihat PUSH-SETUP.md"
-            exit 1
-          fi
-
-      - name: Deploy ke Firebase
-        env:
-          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: |
-          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
-          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
-          npx -y firebase-tools@13 deploy --only functions --project bulanan-sale --non-interactive --force
+{
+  "rules": {
+    "users": {
+      "$uid": {
+        ".read": "auth !== null && (auth.uid === $uid || auth.uid === '8hMIkWr1Y5ePGHQkG0BK3AoJkAe2' || auth.uid === 'lR6Qw1tD0VfJFMZbr9LwM01BS5q1' || auth.token.email === 'nafiqking@gmail.com' || auth.token.email === 'boss@selagicoffee.com' || auth.token.email === 'staffbaru@selagi.com')",
+        ".write": "auth !== null && (auth.uid === $uid || auth.uid === '8hMIkWr1Y5ePGHQkG0BK3AoJkAe2' || auth.uid === 'lR6Qw1tD0VfJFMZbr9LwM01BS5q1' || auth.token.email === 'nafiqking@gmail.com' || auth.token.email === 'boss@selagicoffee.com' || auth.token.email === 'staffbaru@selagi.com')"
+      }
+    },
+    "sales": { ".read": "auth !== null", ".write": "auth !== null" },
+    "expenses": { ".read": "auth !== null", ".write": "auth !== null" },
+    "cashInShop": { ".read": "auth !== null", ".write": "auth !== null" },
+    "messages": { ".read": "auth !== null", ".write": "auth !== null" },
+    "inventoryStock": { ".read": "auth !== null", ".write": "auth !== null" },
+    "inventoryCatalog": { ".read": "auth !== null", ".write": "auth !== null" },
+    "stocktake": { ".read": "auth !== null", ".write": "auth !== null" }
+  }
+}
