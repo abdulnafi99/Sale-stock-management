@@ -55,6 +55,28 @@ Kunci ini kunci **awam** — selamat diletakkan dalam kod.
 
 Perlu Firebase pelan **Blaze** (bayar ikut guna; penggunaan kedai kecil biasanya dalam had percuma).
 
+### Cara A — Automatik melalui GitHub (disyorkan, tiada pemasangan)
+
+Workflow `.github/workflows/deploy-functions.yml` deploy function setiap kali
+fail dalam `functions/` berubah di branch `main`, atau bila dijalankan manual.
+
+1. **Cipta kunci service account**
+   - Buka https://console.cloud.google.com/iam-admin/serviceaccounts?project=bulanan-sale
+   - Tekan **+ Create service account** → nama: `github-deploy` → **Create and continue**
+   - Role: **Editor** → **Continue** → **Done**
+   - Tekan akaun `github-deploy` → tab **Keys** → **Add key → Create new key → JSON** → fail `.json` dimuat turun
+2. **Simpan sebagai secret GitHub**
+   - Repo GitHub → **Settings → Secrets and variables → Actions → New repository secret**
+   - Name: `FIREBASE_SERVICE_ACCOUNT`
+   - Secret: buka fail `.json` tadi, salin **semua** kandungannya, tampal → **Add secret**
+   - Padam fail `.json` dari komputer selepas itu (jangan kongsi / commit fail ini).
+3. **Jalankan deploy**
+   - Repo GitHub → tab **Actions** → **Deploy Push Function** → **Run workflow**
+   - Tunggu tanda ✅ hijau (2–4 minit). Deploy pertama kali mungkin gagal kerana API
+     baru diaktifkan — tunggu 2 minit dan **Re-run**.
+
+### Cara B — Manual dari komputer
+
 ```bash
 npm install -g firebase-tools
 firebase login
