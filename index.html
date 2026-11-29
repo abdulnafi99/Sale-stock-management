@@ -4,56 +4,20 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 
-<!-- ================= PWA EMBEDDED ================= -->
+<!-- ================= PWA ================= -->
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="icon" type="image/png" href="icon-192.png" />
+<link rel="apple-touch-icon" href="apple-touch-icon.png" />
 <script>
-(function () {
-  const ICON_192 = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='40' fill='%232F7A5F'/%3E%3Ctext x='96' y='132' font-size='110' text-anchor='middle'%3E☕%3C/text%3E%3C/svg%3E";
-  const ICON_512 = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='104' fill='%232F7A5F'/%3E%3Ctext x='256' y='350' font-size='300' text-anchor='middle'%3E☕%3C/text%3E%3C/svg%3E";
-  const manifestData = {
-    name: "Sistem Urus Niaga & Stocktake", short_name: "UrusNiaga",
-    description: "Sistem Urus Niaga, Belanja, Stocktake & Cash Kedai.",
-    start_url: "./", scope: "./", display: "standalone", orientation: "portrait",
-    background_color: "#F2F4EF", theme_color: "#2F7A5F", lang: "ms",
-    icons: [
-      { src: ICON_192, sizes: "192x192", type: "image/svg+xml", purpose: "any" },
-      { src: ICON_192, sizes: "192x192", type: "image/svg+xml", purpose: "maskable" },
-      { src: ICON_512, sizes: "512x512", type: "image/svg+xml", purpose: "any" },
-      { src: ICON_512, sizes: "512x512", type: "image/svg+xml", purpose: "maskable" }
-    ]
-  };
-  let manifestURL = null;
-  try { manifestURL = URL.createObjectURL(new Blob([JSON.stringify(manifestData)], { type: "application/manifest+json" })); } catch (e) {}
-  const SW_CODE = `
-    const RUNTIME='urusniaga-runtime-v3';
-    self.addEventListener('install',()=>self.skipWaiting());
-    self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
-    self.addEventListener('fetch',ev=>{
-      const req=ev.request; if(req.method!=='GET')return;
-      const url=req.url;
-      if(url.includes('firebaseio.com')||url.includes('firestore.googleapis.com')||url.includes('identitytoolkit.googleapis.com')||url.includes('securetoken.googleapis.com'))return;
-      ev.respondWith(caches.match(req).then(c=>c||fetch(req).then(r=>{
-        if(r&&r.status===200&&(r.type==='basic'||r.type==='cors')){
-          const copy=r.clone(); caches.open(RUNTIME).then(cc=>cc.put(req,copy));
-        } return r;
-      }).catch(()=>c)));
-    });
-  `;
-  function attachManifest(){
-    if(!manifestURL)return;
-    let link=document.querySelector('link[rel="manifest"]');
-    if(link)link.href=manifestURL;
-    else{link=document.createElement("link");link.rel="manifest";link.href=manifestURL;document.head.appendChild(link);}
-  }
-  if(document.head)attachManifest();else document.addEventListener("DOMContentLoaded",attachManifest);
-  if("serviceWorker" in navigator){
-    let swBlobURL=null;
-    try{swBlobURL=URL.createObjectURL(new Blob([SW_CODE],{type:"application/javascript"}));}catch(e){}
-    window.addEventListener("load",()=>{
-      navigator.serviceWorker.register("service-worker.js",{scope:"./"})
-        .catch(()=>{if(!swBlobURL)return;return navigator.serviceWorker.register(swBlobURL).catch(()=>{});});
-    });
-  }
-})();
+/* Service worker sebenar (cache offline + push notification) */
+window.swReady = ('serviceWorker' in navigator && location.protocol !== 'file:')
+  ? new Promise((resolve) => {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('service-worker.js', { scope: './' })
+          .then(() => navigator.serviceWorker.ready).then(resolve).catch(() => resolve(null));
+      });
+    })
+  : Promise.resolve(null);
 </script>
 
 <script>document.documentElement.classList.add('rv');</script>
@@ -72,6 +36,7 @@
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-messaging-compat.js"></script>
 
 <style>
 :root {
@@ -473,6 +438,19 @@ button.pill:active { transform: scale(.95); }
 .badge-dot { position: absolute; top: -6px; right: -6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 99px; background: var(--rose); color: #fff; font-size: 10px; font-weight: 800; display: grid; place-items: center; border: 2px solid #fff; animation: popBadge .5s var(--spring); }
 @keyframes popBadge { from { transform: scale(0); } to { transform: scale(1); } }
 
+/* ---------- Notifications ---------- */
+.push-card { border-radius: 20px; padding: 16px; background: linear-gradient(140deg, #EEF6FB, #E3F0F8); border: 1px solid rgba(47,130,181,.15); transition: background .4s; }
+.push-card.on { background: linear-gradient(140deg, #EDF8F2, #DDF1E6); border-color: rgba(47,122,95,.18); }
+.pref-chip { border: 1.5px solid var(--line); background: #fff; color: var(--muted); font-size: 12px; font-weight: 800; padding: 8px 12px; border-radius: 999px; transition: all .25s var(--spring); }
+.pref-chip.on { background: var(--primary-soft); color: var(--primary); border-color: rgba(47,122,95,.35); }
+.pref-chip:active { transform: scale(.94); }
+.nrow { position: relative; }
+.nrow.unread { background: linear-gradient(90deg, rgba(47,130,181,.07), transparent 70%); }
+.nrow.unread::after { content: ''; position: absolute; right: 10px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: var(--sky); }
+.nrow .sub { white-space: normal; }
+.bell-ring { animation: bellRing .9s ease; transform-origin: 50% 0; }
+@keyframes bellRing { 0%,100% { transform: rotate(0); } 15% { transform: rotate(14deg); } 30% { transform: rotate(-12deg); } 45% { transform: rotate(9deg); } 60% { transform: rotate(-6deg); } 75% { transform: rotate(3deg); } }
+
 /* ---------- Toast & splash ---------- */
 #toast { position: fixed; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom, 0px)); z-index: 70; transform: translate(-50%, 20px) scale(.96); opacity: 0; pointer-events: none;
   background: var(--ink); color: #fff; padding: 12px 18px; border-radius: 16px; font-size: 13px; font-weight: 700; box-shadow: 0 18px 40px -16px rgba(18,30,24,.6); transition: all .35s var(--spring); max-width: calc(100vw - 32px); text-align: center; }
@@ -511,6 +489,7 @@ button.pill:active { transform: scale(.95); }
       <span id="roleBadge" class="pill c-green" style="border-color:transparent;max-width:140px;overflow:hidden;text-overflow:ellipsis">👤 Staff</span>
       <button id="btnInstallPWA" onclick="installPWA()" class="hidden pill c-green" style="border-color:transparent">⬇️ Install</button>
       <span id="offlineBadge" class="hidden pill c-rose" style="border-color:transparent">📴 Offline</span>
+      <button id="bellBtn" onclick="openNotifPanel()" class="pill relative" aria-label="Notifikasi">🔔 <span class="hidden sm:inline">Notifikasi</span><span id="notifBadge" class="badge-dot hidden">0</span></button>
       <button onclick="toggleChatModal()" class="pill relative" aria-label="Mesej">💬 <span class="hidden sm:inline">Mesej</span><span id="unreadBadgeNav" class="badge-dot hidden">0</span></button>
       <button onclick="handleLogout()" class="pill c-rose" style="border-color:transparent" aria-label="Log keluar">🚪 <span class="hidden sm:inline">Keluar</span></button>
     </div>
@@ -916,6 +895,42 @@ button.pill:active { transform: scale(.95); }
   </aside>
 </div>
 
+<!-- ================= NOTIFICATION CENTER ================= -->
+<div id="notifModal" class="modal as-sheet" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="notifTitle">
+  <div class="sheet max-w-lg">
+    <div class="sheet-head">
+      <div class="flex items-center gap-3 min-w-0"><div class="t-icon c-sky">🔔</div><div class="min-w-0"><h2 id="notifTitle" class="font-extrabold text-lg">Notifikasi</h2><p class="text-xs font-semibold truncate" style="color:var(--muted)">Setiap kemas kini kedai</p></div></div>
+      <div class="flex items-center gap-2">
+        <button onclick="markAllNotifRead()" class="btn btn-soft" style="padding:8px 12px;font-size:12px">✓ Baca semua</button>
+        <button onclick="closeModal('notifModal')" class="btn btn-soft btn-icon" aria-label="Tutup">✕</button>
+      </div>
+    </div>
+    <div class="sheet-body space-y-5">
+      <div id="pushCard" class="push-card">
+        <div class="flex items-start gap-3">
+          <div id="pushIcon" class="t-icon" style="background:#fff">🔕</div>
+          <div class="flex-1 min-w-0">
+            <p id="pushStatus" class="font-extrabold text-sm">Push notification belum aktif</p>
+            <p id="pushHint" class="text-[11px] font-semibold mt-0.5" style="color:var(--muted)">Aktifkan untuk terima makluman di telefon ini.</p>
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-2 mt-3">
+          <button id="pushBtn" onclick="togglePush()" class="btn btn-primary" style="padding:10px 14px;font-size:12px">🔔 Aktifkan Notifikasi</button>
+          <button id="pushTestBtn" onclick="testPush()" class="btn btn-white" style="padding:10px 14px;font-size:12px">🧪 Uji</button>
+        </div>
+      </div>
+      <div>
+        <p class="t-label mb-2">Terima makluman untuk</p>
+        <div id="notifPrefs" class="flex flex-wrap gap-2"></div>
+      </div>
+      <div>
+        <p class="t-label mb-2">Terkini</p>
+        <div id="notifList" class="space-y-1"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div id="toast" role="status" aria-live="polite"></div>
 
 <!-- ================= JS ================= -->
@@ -1069,8 +1084,12 @@ function handleRegister(e) {
   }).catch((error) => { pendingRegName = null; welcomePending = false; errorEl.textContent = '❌ Gagal daftar: ' + authErrorMsg(error); errorEl.classList.remove('hidden'); })
     .finally(() => setBusy($('registerBtn'), false));
 }
-function handleLogout() {
+let pendingOpen = new URLSearchParams(location.search).get('n') || null;
+if (pendingOpen) history.replaceState(null, '', location.pathname);
+async function handleLogout() {
   if (!confirm('Log keluar dari sistem?')) return;
+  if (stockNotifBase) flushStockNotif();
+  await unregisterPushToken(); lsSet('push_on', '0');
   auth.signOut().then(() => showToast('👋 Anda telah log keluar.')).catch(() => showToast('❌ Gagal log keluar.'));
 }
 function hideSplash() { $('splash')?.classList.add('hide'); }
@@ -1106,6 +1125,9 @@ auth.onAuthStateChanged(async (user) => {
   closeModal('loginModal');
   startDataListeners();
   applyRoleUI();
+  initNotifications();
+  if (pushOn()) registerPushToken();
+  if (pendingOpen) { const t = pendingOpen; pendingOpen = null; openFromNotif(t); }
   if (welcomePending) { showToast((role === 'boss' ? '👑 ' : '👋 ') + 'Selamat datang, ' + displayName); welcomePending = false; pendingRegName = null; }
 });
 
@@ -1431,9 +1453,177 @@ function addCashInShop(e) {
   db.ref('cashInShop/' + id).set({ id, date, type, desc, amount })
     .then(() => showToast(type === 'out' ? '📤 Cash keluar disimpan!' : '📥 Cash float disimpan!'))
     .catch(() => showToast('❌ Gagal simpan rekod cash'));
+  notify('cash', type === 'out' ? '📤 Cash keluar dari kedai' : '📥 Cash float masuk', `${fmtRM(amount)} · ${desc} (${prettyDate(date)})`);
   if (date) syncMonth(date);
   $('cashShopAmountModal').value = ''; $('cashShopDescModal').value = '';
   updateCashPreview();
+}
+
+/* ============================================================
+   NOTIFIKASI (dalam app + push)
+   ------------------------------------------------------------
+   Setiap kemas kini menulis satu rekod ke /notifications.
+   - App yang sedang dibuka (depan / latar) tunjuk notifikasi terus.
+   - Bila app ditutup sepenuhnya, Cloud Function (functions/index.js)
+     hantar push melalui Firebase Cloud Messaging ke /pushTokens.
+   ============================================================ */
+/* Kunci awam "Web Push certificate" dari Firebase Console →
+   Project settings → Cloud Messaging. Kosong = push semasa app ditutup tidak aktif. */
+const FCM_VAPID_KEY = '';
+const NOTIF_TYPES = {
+  sale: { icon: '💰', label: 'Jualan', cls: 'c-green' },
+  expense: { icon: '🧾', label: 'Belanja', cls: 'c-rose' },
+  cash: { icon: '🏪', label: 'Cash', cls: 'c-amber' },
+  stock: { icon: '📦', label: 'Stok', cls: 'c-sky' },
+  chat: { icon: '💬', label: 'Mesej', cls: 'c-green' }
+};
+const notifBoot = Date.now();
+let notifs = [], notifStarted = false, swReg = null;
+const shownNotif = new Set();
+const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+function notifPrefs() { try { return Object.assign({ sale: true, expense: true, cash: true, stock: true, chat: true }, JSON.parse(lsGet('notif_prefs', '{}'))); } catch (e) { return { sale: true, expense: true, cash: true, stock: true, chat: true }; } }
+function pushOn() { return lsGet('push_on', '0') === '1' && 'Notification' in window && Notification.permission === 'granted'; }
+function notifSeen() { return Number(lsGet('notif_seen', '0')); }
+function isMineNotif(n) { return !!(currentUid && n.byUid === currentUid); }
+function timeAgo(ts) {
+  const s = Math.max(0, (Date.now() - ts) / 1000);
+  if (s < 45) return 'baru tadi'; if (s < 3600) return Math.round(s / 60) + ' min lalu';
+  if (s < 86400) return Math.round(s / 3600) + ' jam lalu'; if (s < 172800) return 'semalam';
+  return prettyDate(localISODate(new Date(ts)));
+}
+
+/* Rekod satu kemas kini (dipanggil oleh setiap tindakan) */
+function notify(type, title, body) {
+  if (!currentRole) return;
+  const ts = Date.now();
+  const id = ts + '_' + Math.random().toString(36).slice(2, 7);
+  shownNotif.add(id);
+  db.ref('notifications/' + id).set({
+    id, type, title, body: String(body || '').slice(0, 200), ts,
+    by: sessionStorage.getItem('user_name') || 'Pengguna', byUid: currentUid || null, byRole: currentRole
+  }).catch(() => {});
+}
+
+function initNotifications() {
+  if (notifStarted) { renderNotifUI(); return; } notifStarted = true;
+  if (!lsGet('notif_seen', '')) lsSet('notif_seen', String(notifBoot));
+  db.ref('notifications').limitToLast(60).on('value', (snap) => {
+    const d = snap.val();
+    notifs = d ? Object.values(d).filter(n => n && n.ts).sort((a, b) => b.ts - a.ts) : [];
+    const fresh = notifs.filter(n => n.ts > notifBoot - 5000 && !shownNotif.has(n.id) && !isMineNotif(n)).reverse();
+    fresh.forEach(n => { shownNotif.add(n.id); deliverNotif(n); });
+    renderNotifUI();
+  });
+}
+function deliverNotif(n) {
+  if (!notifPrefs()[n.type]) return;
+  const t = NOTIF_TYPES[n.type] || { icon: '🔔' };
+  const body = n.type === 'chat' ? n.body : `${n.body}${n.by ? ' · ' + n.by : ''}`;
+  if (document.visibilityState === 'visible') {
+    if (!(n.type === 'chat' && isChatOpen)) showToast(n.title);
+    retrigger($('bellBtn'), 'bell-ring');
+    if (navigator.vibrate && pushOn()) try { navigator.vibrate(40); } catch (e) {}
+    return;
+  }
+  if (!pushOn()) return;
+  const payload = { id: n.id, type: n.type, title: n.title, body, ts: n.ts };
+  if (swReg && swReg.active) swReg.active.postMessage({ kind: 'show-notification', payload });
+  else try { new Notification(n.title, { body, tag: n.id, icon: 'icon-192.png' }); } catch (e) {}
+}
+function unreadNotifs() { const seen = notifSeen(); return notifs.filter(n => n.ts > seen && !isMineNotif(n)); }
+function renderNotifUI() {
+  const unread = unreadNotifs().length;
+  const b = $('notifBadge'); b.textContent = unread > 9 ? '9+' : unread; b.classList.toggle('hidden', unread === 0);
+  if (navigator.setAppBadge) { try { unread ? navigator.setAppBadge(unread) : navigator.clearAppBadge(); } catch (e) {} }
+  if (openModals.has('notifModal')) renderNotifList();
+}
+function renderNotifList() {
+  const seen = Number($('notifList').dataset.seen || notifSeen());
+  $('notifList').innerHTML = notifs.length ? notifs.map((n, i) => {
+    const t = NOTIF_TYPES[n.type] || { icon: '🔔', cls: 'c-gray' };
+    const unread = n.ts > seen && !isMineNotif(n);
+    return `<button class="hrow nrow w-full text-left ${unread ? 'unread' : ''}" style="--d:${Math.min(i, 12) * 30}ms;border:0;background-color:transparent" onclick="openFromNotif('${esc(n.type)}')">
+      <div class="ic ${t.cls}">${t.icon}</div>
+      <div class="flex-1 min-w-0 pr-4"><div class="ttl">${esc(n.title)}</div><div class="sub">${esc(n.body)}</div><div class="sub">${isMineNotif(n) ? 'Anda' : esc(n.by || '')} · ${timeAgo(n.ts)}</div></div>
+    </button>`;
+  }).join('') : emptyHTML('Belum ada kemas kini.', '🔔');
+}
+function renderPushCard() {
+  const on = pushOn(), card = $('pushCard');
+  const supported = 'Notification' in window;
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  card.classList.toggle('on', on);
+  $('pushIcon').textContent = on ? '🔔' : '🔕';
+  $('pushBtn').textContent = on ? '🔕 Matikan' : '🔔 Aktifkan Notifikasi';
+  $('pushBtn').className = 'btn ' + (on ? 'btn-soft' : 'btn-primary');
+  $('pushTestBtn').classList.toggle('hidden', !on);
+  let status, hint;
+  if (!supported && isIOS && !standalone) { status = 'Install app dahulu'; hint = 'Di iPhone/iPad: tekan Share 📤 → "Add to Home Screen", buka app dari Home Screen, kemudian aktifkan di sini.'; }
+  else if (!supported) { status = 'Browser tidak menyokong notifikasi'; hint = 'Cuba guna Chrome, Edge atau Safari terkini.'; }
+  else if (Notification.permission === 'denied') { status = 'Notifikasi disekat'; hint = 'Benarkan notifikasi untuk laman ini dalam tetapan browser / telefon, kemudian cuba semula.'; }
+  else if (on && FCM_VAPID_KEY && lsGet('fcm_token', '')) { status = 'Push aktif di peranti ini ✅'; hint = 'Anda akan terima makluman walaupun app ditutup.'; }
+  else if (on) { status = 'Notifikasi aktif ✅'; hint = FCM_VAPID_KEY ? 'Mendaftar push… Makluman akan sampai walaupun app ditutup.' : 'Makluman sampai bila app dibuka atau berjalan di latar.'; }
+  else { status = 'Push notification belum aktif'; hint = 'Aktifkan untuk terima makluman setiap kali ada kemas kini.'; }
+  $('pushStatus').textContent = status; $('pushHint').textContent = hint;
+  const prefs = notifPrefs();
+  $('notifPrefs').innerHTML = Object.entries(NOTIF_TYPES).map(([k, t]) => `<button class="pref-chip ${prefs[k] ? 'on' : ''}" data-k="${k}">${t.icon} ${t.label}</button>`).join('');
+}
+function openNotifPanel() {
+  $('notifList').dataset.seen = notifSeen();
+  openModal('notifModal'); renderPushCard(); renderNotifList();
+  lsSet('notif_seen', String(Date.now())); renderNotifUI();
+}
+function markAllNotifRead() { lsSet('notif_seen', String(Date.now())); $('notifList').dataset.seen = Date.now(); renderNotifUI(); renderNotifList(); }
+function openFromNotif(type) {
+  [...openModals].forEach(id => { if (id !== 'loginModal') (id === 'stockModal' ? closeStockModal : id === 'viewAllModal' ? closeViewAll : () => closeModal(id))(); });
+  if (isChatOpen && type !== 'chat') toggleChatModal();
+  setTimeout(() => {
+    if (type === 'stock') openStockModal();
+    else if (type === 'cash') openCashShopModal();
+    else if (type === 'chat') { if (!isChatOpen) toggleChatModal(); }
+    else if (type === 'sale') openViewAll('sales');
+    else if (type === 'expense') openViewAll('expenses');
+  }, 220);
+}
+
+async function togglePush() {
+  if (pushOn()) { lsSet('push_on', '0'); await unregisterPushToken(); renderPushCard(); showToast('🔕 Notifikasi dimatikan di peranti ini'); return; }
+  if (!('Notification' in window)) { renderPushCard(); showToast('⚠️ Peranti ini belum menyokong notifikasi'); return; }
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') { renderPushCard(); showToast('⚠️ Kebenaran notifikasi tidak diberi'); return; }
+  lsSet('push_on', '1'); renderPushCard();
+  showToast('🔔 Notifikasi diaktifkan!');
+  await registerPushToken(); renderPushCard();
+}
+function tokenKey(t) { return t.replace(/[.#$\[\]\/]/g, '_').slice(0, 700); }
+async function registerPushToken() {
+  if (!pushOn() || !FCM_VAPID_KEY || !swReg || !firebase.messaging) return;
+  try {
+    const ok = await Promise.resolve(firebase.messaging.isSupported ? firebase.messaging.isSupported() : true);
+    if (!ok) return;
+    const token = await firebase.messaging().getToken({ vapidKey: FCM_VAPID_KEY, serviceWorkerRegistration: swReg });
+    if (!token) return;
+    const old = lsGet('fcm_token', '');
+    if (old && old !== token) db.ref('pushTokens/' + tokenKey(old)).remove().catch(() => {});
+    lsSet('fcm_token', token);
+    await db.ref('pushTokens/' + tokenKey(token)).set({
+      token, uid: currentUid || null, role: currentRole || null, name: sessionStorage.getItem('user_name') || '',
+      prefs: notifPrefs(), ua: navigator.userAgent.slice(0, 140), updatedAt: Date.now()
+    });
+  } catch (e) { console.warn('FCM token gagal:', e); }
+}
+async function unregisterPushToken() {
+  const token = lsGet('fcm_token', ''); if (!token) return;
+  lsSet('fcm_token', '');
+  try { await db.ref('pushTokens/' + tokenKey(token)).remove(); } catch (e) {}
+  try { if (firebase.messaging) await firebase.messaging().deleteToken(); } catch (e) {}
+}
+function testPush() {
+  const payload = { id: 'test_' + Date.now(), type: 'chat', title: '🔔 Ujian notifikasi', body: 'Notifikasi berfungsi di peranti ini ✅', ts: Date.now() };
+  if (swReg && swReg.active) swReg.active.postMessage({ kind: 'show-notification', payload });
+  else try { new Notification(payload.title, { body: payload.body, icon: 'icon-192.png' }); } catch (e) { showToast('⚠️ Gagal papar notifikasi'); }
 }
 
 /* ============================================================
@@ -1469,7 +1659,7 @@ function handleSendMessage(e) {
   const now = Date.now();
   const msgObj = { id: now, senderRole: currentRole, senderName: userName, senderUid: currentUid || null, text, time: new Date().toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' }), timestamp: now };
   input.value = '';
-  db.ref('messages/' + msgObj.id).set(msgObj).catch(() => { input.value = text; showToast('❌ Gagal hantar'); });
+  db.ref('messages/' + msgObj.id).set(msgObj).then(() => notify('chat', `💬 ${currentRole === 'boss' ? '👑 ' : ''}${userName}`, text)).catch(() => { input.value = text; showToast('❌ Gagal hantar'); });
 }
 function deleteChatMessage(id) { if (confirm('Padam mesej?')) db.ref('messages/' + id).remove(); }
 let renderedMsgIds = new Set();
@@ -1745,8 +1935,31 @@ function stepQty(r, d, quiet) {
   setQty(name, v);
   if (reg) { retrigger(reg.el, 'bump'); floatDelta(reg.el, d > 0 ? '+1' : '−1', d > 0 ? 'var(--primary)' : 'var(--rose)'); if (v === 0) retrigger(reg.el, 'shake'); }
 }
+/* Kumpul perubahan stok dan hantar SATU notifikasi selepas 6 saat tiada sentuhan */
+let stockNotifBase = null, stockNotifT = null;
+function trackStockChange() {
+  if (!stockNotifBase) stockNotifBase = JSON.parse(JSON.stringify(window.stockData || {}));
+  clearTimeout(stockNotifT); stockNotifT = setTimeout(flushStockNotif, 6000);
+}
+function flushStockNotif() {
+  clearTimeout(stockNotifT); stockNotifT = null;
+  const base = stockNotifBase; stockNotifBase = null;
+  if (!base) return;
+  const items = Object.entries(window.stockCategories || {}).flatMap(([cat, list]) => (list || []).map(it => it));
+  const changed = items.filter(it => (base[it.name] === undefined ? 5 : parseInt(base[it.name]) || 0) !== getQty(it.name));
+  if (!changed.length) return;
+  const out = changed.filter(it => statusOf(getQty(it.name), it.target) === 'out');
+  const low = changed.filter(it => statusOf(getQty(it.name), it.target) === 'low');
+  const lines = changed.slice(0, 3).map(it => `${it.name} ${base[it.name] === undefined ? 5 : base[it.name]}→${getQty(it.name)}`);
+  let body = lines.join(', ') + (changed.length > 3 ? ` +${changed.length - 3} lagi` : '');
+  if (out.length) body = `Habis: ${out.map(i => i.name).slice(0, 3).join(', ')}. ` + body;
+  else if (low.length) body = `Rendah: ${low.map(i => i.name).slice(0, 3).join(', ')}. ` + body;
+  notify('stock', out.length ? '❌ Stok habis' : low.length ? '⚠️ Stok rendah' : '📦 Stok dikemas kini', body);
+}
+window.addEventListener('pagehide', () => { if (stockNotifBase) flushStockNotif(); });
 function setQty(name, v) {
   if (currentRole !== 'staff') return;
+  trackStockChange();
   window.stockData[name] = v;
   patchCard(name); updateStockSummary(); renderStockTile(); scheduleStockSave();
 }
@@ -1783,7 +1996,7 @@ function openStockModal() {
   openModal('stockModal'); renderStockChips();
   setTimeout(() => renderStockGrid(true), 60);
 }
-function closeStockModal() { if (stockSavePending) saveMasterStockToFirebase(); closeModal('stockModal'); }
+function closeStockModal() { if (stockSavePending) saveMasterStockToFirebase(); if (stockNotifBase) flushStockNotif(); closeModal('stockModal'); }
 function clearStockSearch() { const s = $('stockSearchInput'); s.value = ''; stockFilter.q = ''; renderStockGrid(false); s.focus(); }
 function moveItem(cat, index, dir) {
   if (currentRole !== 'staff') return;
@@ -1799,12 +2012,12 @@ function deleteStockItem(r) {
   if (!confirm(`Padam "${r.item.name}"?`)) return;
   const list = window.stockCategories[r.cat]; if (!list) return;
   const idx = list.findIndex(i => i.name === r.item.name);
-  if (idx > -1) { list.splice(idx, 1); delete window.stockData[r.item.name]; saveCatalogToFirebase(); saveMasterStockToFirebase(); renderStockGrid(false); renderStockTile(); showToast(`🗑️ "${r.item.name}" dipadam`); }
+  if (idx > -1) { list.splice(idx, 1); delete window.stockData[r.item.name]; saveCatalogToFirebase(); saveMasterStockToFirebase(); renderStockGrid(false); renderStockTile(); showToast(`🗑️ "${r.item.name}" dipadam`); notify('stock', '🗑️ Item stok dipadam', `${r.item.name} (${r.cat})`); }
 }
 function updateTargetQty(cat, itemName, newTarget) {
   if (currentRole !== 'staff') return;
   const it = (window.stockCategories[cat] || []).find(i => i.name === itemName);
-  if (it) { it.target = newTarget; saveCatalogToFirebase(); patchCard(itemName); updateStockSummary(); renderStockTile(); showToast(`🎯 Limit "${itemName}" = ${newTarget}`); }
+  if (it) { it.target = newTarget; saveCatalogToFirebase(); patchCard(itemName); updateStockSummary(); renderStockTile(); showToast(`🎯 Limit "${itemName}" = ${newTarget}`); notify('stock', '🎯 Limit stok dikemas kini', `${itemName}: limit ${newTarget} ${it.unit || ''}`); }
 }
 function addNewSyrupItem() {
   if (currentRole !== 'staff') return;
@@ -1820,6 +2033,7 @@ function addNewSyrupItem() {
   saveCatalogToFirebase(); saveMasterStockToFirebase();
   stockFilter.cat = 'all'; renderStockChips(); renderStockGrid(false); renderStockTile();
   $('newSyrupName').value = ''; showToast(`✅ "${name}" ditambah!`);
+  notify('stock', '➕ Item stok baru', `${name} · ${category} · limit ${target} ${unit}`);
   setTimeout(() => { const reg = cardReg.get(name); if (reg) { reg.el.scrollIntoView({ behavior: 'smooth', block: 'center' }); retrigger(reg.el, 'bump'); } }, 80);
 }
 
@@ -1890,6 +2104,7 @@ function addSales(e) {
   if (!(amount > 0)) { showToast('⚠️ Masukkan jumlah yang sah'); return; }
   const id = Date.now();
   db.ref('sales/' + id).set({ id, date, desc, amount }).then(() => showToast('✅ Total Sale disimpan!')).catch(() => showToast('❌ Gagal simpan jualan'));
+  notify('sale', '💰 Total Sale baru', `${fmtRM(amount)} · ${desc} (${prettyDate(date)})`);
   if (date) syncMonth(date);
   flashDone($('salesForm'), '✅ Disimpan!');
   $('salesForm').reset(); $('saleDate').value = localISODate();
@@ -1906,18 +2121,34 @@ function addExpense(e) {
     db.ref('cashInShop/' + cashId).set({ id: cashId, date, type: 'out', desc: `[AUTO] ${category} - ${desc}`, amount, linkedExpenseId: id, isAuto: true });
     showToast('✅ Belanja disimpan & ditolak dari Float!');
   } else showToast('✅ Perbelanjaan disimpan!');
+  notify('expense', '🧾 Belanja baru', `${fmtRM(amount)} · ${category} (${method}) — ${desc}${method === 'Cash' ? ' · ditolak dari float' : ''}`);
   if (date) syncMonth(date);
   flashDone($('expenseForm'), '✅ Disimpan!');
   $('expenseForm').reset(); $('expDate').value = localISODate(); toggleCashHint();
 }
-function deleteSale(id) { if (currentRole !== 'staff') return; if (confirm('Padam rekod jualan ini?')) db.ref('sales/' + id).remove(); }
+const findRec = (arr, id) => arr.find(x => String(x.id) === String(id)) || {};
+function deleteSale(id) {
+  if (currentRole !== 'staff') return;
+  if (!confirm('Padam rekod jualan ini?')) return;
+  const r = findRec(sales, id); db.ref('sales/' + id).remove();
+  notify('sale', '🗑️ Rekod jualan dipadam', `${fmtRM(r.amount)} · ${r.desc || ''} (${prettyDate(r.date)})`);
+}
 function deleteExpense(id) {
   if (currentRole !== 'staff') return;
   const linked = cashInShop.filter(c => String(c.linkedExpenseId) === String(id));
   const msg = linked.length ? 'Padam rekod ini?\n\n⚠️ Auto-deduct Cash juga dipadam.' : 'Padam rekod ini?';
-  if (confirm(msg)) { linked.forEach(c => db.ref('cashInShop/' + c.id).remove()); db.ref('expenses/' + id).remove(); }
+  if (confirm(msg)) {
+    const r = findRec(expenses, id);
+    linked.forEach(c => db.ref('cashInShop/' + c.id).remove()); db.ref('expenses/' + id).remove();
+    notify('expense', '🗑️ Rekod belanja dipadam', `${fmtRM(r.amount)} · ${r.category || ''} — ${r.desc || ''}`);
+  }
 }
-function deleteCashInShop(id) { if (currentRole !== 'staff') return; if (confirm('Padam rekod cash ini?')) db.ref('cashInShop/' + id).remove(); }
+function deleteCashInShop(id) {
+  if (currentRole !== 'staff') return;
+  if (!confirm('Padam rekod cash ini?')) return;
+  const r = findRec(cashInShop, id); db.ref('cashInShop/' + id).remove();
+  notify('cash', '🗑️ Rekod cash dipadam', `${r.type === 'out' ? 'Keluar' : 'Tinggal'} ${fmtRM(r.amount)} · ${r.desc || ''}`);
+}
 
 /* ============================================================
    PDF & WHATSAPP
@@ -2090,6 +2321,8 @@ function initMotion() {
       Object.values(window.stockCategories).flat().forEach(it => window.stockData[it.name] = 5);
       saveMasterStockToFirebase(); cardReg.forEach((r, name) => { patchCard(name); retrigger(r.el, 'bump'); });
       updateStockSummary(); renderStockTile(); showToast('🔄 Semua baki direset ke 5');
+      stockNotifBase = null; clearTimeout(stockNotifT);
+      notify('stock', '🔄 Stok direset', 'Semua baki stok direset kepada 5');
     }
   });
   $('btnWhatsapp').addEventListener('click', () => {
@@ -2107,6 +2340,15 @@ function initMotion() {
   });
 
   initMotion();
+  $('notifPrefs').addEventListener('click', (e) => {
+    const b = e.target.closest('.pref-chip'); if (!b) return;
+    const p = notifPrefs(); p[b.dataset.k] = !p[b.dataset.k]; lsSet('notif_prefs', JSON.stringify(p));
+    b.classList.toggle('on', p[b.dataset.k]);
+    const tok = lsGet('fcm_token', ''); if (tok) db.ref('pushTokens/' + tokenKey(tok) + '/prefs').set(p).catch(() => {});
+  });
+  window.swReady.then(r => { swReg = r; if (r && currentRole && pushOn()) registerPushToken(); });
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.kind === 'open') openFromNotif(e.data.type); });
+  setInterval(() => { if (openModals.has('notifModal')) renderNotifList(); }, 60000);
   updateOnlineStatus(); toggleCashHint();
   if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true) $('btnInstallPWA').classList.add('hidden');
   renderFinance(); renderStockTile(); renderStockChips();
