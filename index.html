@@ -165,6 +165,7 @@ button.pill:active { transform: scale(.95); }
 .c-rose { background: var(--rose-soft); color: var(--rose); }
 .c-sky { background: var(--sky-soft); color: var(--sky); }
 .c-gray { background: var(--surface-2); color: var(--muted); }
+.c-shopee { background: #FFEDE6; color: #EE4D2D; }
 
 /* ---------- Buttons & inputs ---------- */
 .btn {
@@ -557,10 +558,11 @@ button.pill:active { transform: scale(.95); }
       <div class="tile-head"><div class="t-icon c-rose">🧾</div><span id="expCountChip" class="chip c-rose">0 rekod</span></div>
       <p class="t-label mt-4">Kos / Belanja</p>
       <div id="sumTotalDeduction" class="mid-num mt-1" style="color:var(--rose)">RM 0.00</div>
-      <div class="exp-split grid grid-cols-3 gap-1.5 mt-auto pt-3 text-center">
+      <div class="exp-split grid grid-cols-4 gap-1.5 mt-auto pt-3 text-center">
         <div class="rounded-xl py-1.5" style="background:var(--surface-2)"><span class="block text-[10px] font-bold" style="color:var(--muted)">Cash</span><span id="sumExpCash" class="text-[11px] font-extrabold">RM 0</span></div>
         <div class="rounded-xl py-1.5" style="background:var(--surface-2)"><span class="block text-[10px] font-bold" style="color:var(--muted)">QR</span><span id="sumExpQR" class="text-[11px] font-extrabold">RM 0</span></div>
         <div class="rounded-xl py-1.5" style="background:var(--surface-2)"><span class="block text-[10px] font-bold" style="color:var(--muted)">TnG</span><span id="sumExpTnG" class="text-[11px] font-extrabold">RM 0</span></div>
+        <div class="rounded-xl py-1.5" style="background:var(--surface-2)"><span class="block text-[10px] font-bold" style="color:var(--muted)">Shopee</span><span id="sumExpShopee" class="text-[11px] font-extrabold">RM 0</span></div>
       </div>
     </section>
 
@@ -653,7 +655,7 @@ button.pill:active { transform: scale(.95); }
           <div><label class="lbl" for="expDate">Tarikh</label><input type="date" id="expDate" required class="field"></div>
           <div><label class="lbl" for="expMethod">Pembayaran</label>
             <select id="expMethod" required onchange="toggleCashHint()" class="field">
-              <option value="Cash">💵 Cash</option><option value="QR">📱 QR Pay</option><option value="Touch n Go">💳 Touch 'n Go</option>
+              <option value="Cash">💵 Cash</option><option value="QR">📱 QR Pay</option><option value="Touch n Go">💳 Touch 'n Go</option><option value="Shopee">🛍️ Shopee</option>
             </select>
           </div>
         </div>
@@ -1180,7 +1182,7 @@ function computeMonth(ym) {
   const inMonth = (d) => typeof d === 'string' && d.startsWith(ym);
   const today = localISODate();
   const a = { ym, label: monthLabelOf(ym), sales: [], expenses: [], cash: [], totalSales: 0, totalExp: 0, cashNet: 0, todayIn: 0, todayOut: 0,
-    method: { Cash: 0, QR: 0, 'Touch n Go': 0 }, cat: { sewa: 0, elektrik: 0, air: 0, gaji: 0, ais: 0, lain: 0 }, dailySales: {}, dailyIn: {}, dailyOut: {} };
+    method: { Cash: 0, QR: 0, 'Touch n Go': 0, Shopee: 0 }, cat: { sewa: 0, elektrik: 0, air: 0, gaji: 0, ais: 0, lain: 0 }, dailySales: {}, dailyIn: {}, dailyOut: {} };
   a.sales = sales.filter(s => inMonth(s.date)).sort(byDateDesc);
   a.expenses = expenses.filter(s => inMonth(s.date)).sort(byDateDesc);
   a.cash = cashInShop.filter(s => inMonth(s.date)).sort(byDateDesc);
@@ -1249,6 +1251,7 @@ function renderFinanceNow() {
   $('sumExpCash').textContent = fmtRM(a.method.Cash, 0);
   $('sumExpQR').textContent = fmtRM(a.method.QR, 0);
   $('sumExpTnG').textContent = fmtRM(a.method['Touch n Go'], 0);
+  $('sumExpShopee').textContent = fmtRM(a.method.Shopee, 0);
 
   /* Cash tile */
   const cashEl = $('sumNetCash');
@@ -1295,7 +1298,7 @@ function renderFinanceNow() {
 
 /* ---------- History rows ---------- */
 let currentHistTab = 'sales';
-function expBadge(method) { return method === 'Cash' ? 'c-amber' : method === 'Touch n Go' ? 'c-green' : 'c-sky'; }
+function expBadge(method) { return method === 'Cash' ? 'c-amber' : method === 'Touch n Go' ? 'c-green' : method === 'Shopee' ? 'c-shopee' : 'c-sky'; }
 function catIcon(c) { return ({ 'Sewa Kedai': '🏢', 'Bil Elektrik': '⚡', 'Bil Air': '💧', 'Gaji Pekerja': '👥', 'AIS': '🧊', 'Belian Barang / Stok': '📦' })[c] || '🏷️'; }
 function rowHTML(type, item, i) {
   const isBoss = currentRole === 'boss';
