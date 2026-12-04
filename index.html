@@ -702,6 +702,16 @@ button.pill:active { transform: scale(.95); }
     </div>
     <div class="sheet-body space-y-4">
       <input type="search" id="viewAllSearch" oninput="renderViewAll()" placeholder="🔍 Cari transaksi, tarikh, kategori..." class="field">
+      <div class="grid grid-cols-2 gap-2">
+        <div><label class="lbl" for="viewAllFrom">Dari tarikh</label><input type="date" id="viewAllFrom" onchange="setViewAllRange(null)" class="field" style="padding-left:10px;padding-right:6px"></div>
+        <div><label class="lbl" for="viewAllTo">Hingga tarikh</label><input type="date" id="viewAllTo" onchange="setViewAllRange(null)" class="field" style="padding-left:10px;padding-right:6px"></div>
+      </div>
+      <div id="viewAllQuick" class="flex flex-wrap gap-1.5">
+        <button type="button" class="chip c-gray" data-r="today" onclick="setViewAllRange('today')">Hari ini</button>
+        <button type="button" class="chip c-gray" data-r="7d" onclick="setViewAllRange('7d')">7 hari</button>
+        <button type="button" class="chip c-gray" data-r="month" onclick="setViewAllRange('month')">Bulan ini</button>
+        <button type="button" class="chip c-gray" data-r="all" onclick="setViewAllRange('all')">Semua</button>
+      </div>
       <div id="viewAllBody" class="space-y-1"></div>
     </div>
     <div class="sheet-foot">
@@ -1339,22 +1349,34 @@ function openViewAll(type) {
   };
   const c = config[type] || config.sales;
   const iconEl = $('viewAllIcon'); iconEl.textContent = c.icon; iconEl.className = 't-icon ' + c.cls;
-  $('viewAllTitle').textContent = c.title; $('viewAllSubtitle').textContent = c.subtitle + ' (semua bulan)';
+  $('viewAllTitle').textContent = c.title; $('viewAllSubtitle').textContent = c.subtitle;
   $('viewAllSearch').value = '';
-  renderViewAll(); viewAllModalOpen = true; openModal('viewAllModal');
+  setViewAllRange('month'); viewAllModalOpen = true; openModal('viewAllModal');
+}
+function setViewAllRange(kind) {
+  const f = $('viewAllFrom'), t = $('viewAllTo'), today = localISODate();
+  if (kind === 'today') { f.value = today; t.value = today; }
+  else if (kind === '7d') { const d = new Date(); d.setDate(d.getDate() - 6); f.value = localISODate(d); t.value = today; }
+  else if (kind === 'month') { f.value = today.slice(0, 8) + '01'; t.value = today; }
+  else if (kind === 'all') { f.value = ''; t.value = ''; }
+  document.querySelectorAll('#viewAllQuick [data-r]').forEach(b => { const on = b.dataset.r === kind; b.classList.toggle('c-green', on); b.classList.toggle('c-gray', !on); });
+  renderViewAll();
 }
 function closeViewAll() { viewAllModalOpen = false; closeModal('viewAllModal'); }
 function renderViewAll() {
   const q = ($('viewAllSearch')?.value || '').toLowerCase().trim();
   const src = currentViewAllType === 'sales' ? sales : currentViewAllType === 'expenses' ? expenses : cashInShop;
   const match = (x) => !q || [x.desc, x.date, x.category, x.method, x.type === 'out' ? 'keluar' : (currentViewAllType === 'cash' ? 'tinggal' : '')].some(f => String(f || '').toLowerCase().includes(q));
-  const list = src.filter(match).sort(byDateDesc);
+  let from = $('viewAllFrom')?.value || '', to = $('viewAllTo')?.value || '';
+  if (from && to && from > to) [from, to] = [to, from];
+  const inRange = (x) => (!from || String(x.date) >= from) && (!to || String(x.date) <= to);
+  const list = src.filter(x => match(x) && inRange(x)).sort(byDateDesc);
   let total = 0;
   list.forEach(x => { const v = num(x.amount); total += (currentViewAllType === 'cash' && x.type === 'out') ? -v : v; });
   $('viewAllBody').innerHTML = list.length ? list.map((x, i) => rowHTML(currentViewAllType, x, i)).join('') : emptyHTML(`Tiada rekod${q ? ' bagi "' + esc(q) + '"' : ''}`, '🔍');
   const tv = $('viewAllTotalVal'); tv.textContent = fmtRM(total);
   tv.style.color = currentViewAllType === 'sales' ? 'var(--primary)' : currentViewAllType === 'expenses' ? 'var(--rose)' : (total >= 0 ? 'var(--amber)' : 'var(--rose)');
-  $('viewAllMeta').textContent = `💰 Jumlah · ${list.length} rekod`;
+  $('viewAllMeta').textContent = `💰 Jumlah · ${list.length} rekod` + (from || to ? ` · ${from ? prettyDate(from) : '…'} – ${to ? prettyDate(to) : '…'}` : '');
 }
 
 /* ============================================================
